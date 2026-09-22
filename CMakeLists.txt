@@ -8,6 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(SDL2 REQUIRED)
 find_package(GLEW REQUIRED)
 find_package(OpenGL REQUIRED)
+find_package(glm REQUIRED)
 
 set(SOURCES
     src/main.cpp
@@ -28,7 +29,7 @@ set(HEADERS
 
 add_executable(ProceduralRT ${SOURCES} ${HEADERS})
 
-target_include_directories(doom3ray PRIVATE
+target_include_directories(ProceduralRT PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${SDL2_INCLUDE_DIRS}
     ${GLEW_INCLUDE_DIRS}
@@ -36,23 +37,27 @@ target_include_directories(doom3ray PRIVATE
 )
 
 if(TARGET SDL2::SDL2)
-    target_link_libraries(doom3ray PRIVATE SDL2::SDL2)
+    target_link_libraries(ProceduralRT PRIVATE SDL2::SDL2)
 else()
-    target_include_directories(doom3ray PRIVATE ${SDL2_INCLUDE_DIRS})
-    target_link_libraries(doom3ray PRIVATE ${SDL2_LIBRARIES})
+    target_include_directories(ProceduralRT PRIVATE ${SDL2_INCLUDE_DIRS})
+    target_link_libraries(ProceduralRT PRIVATE ${SDL2_LIBRARIES})
 endif()
 
 if(TARGET GLEW::GLEW)
-    target_link_libraries(doom3ray PRIVATE GLEW::GLEW)
+    target_link_libraries(ProceduralRT PRIVATE GLEW::GLEW)
 else()
-    target_include_directories(doom3ray PRIVATE ${GLEW_INCLUDE_DIRS})
-    target_link_libraries(doom3ray PRIVATE ${GLEW_LIBRARIES})
+    target_include_directories(ProceduralRT PRIVATE ${GLEW_INCLUDE_DIRS})
+    target_link_libraries(ProceduralRT PRIVATE ${GLEW_LIBRARIES})
 endif()
 
 if(TARGET OpenGL::GL)
-    target_link_libraries(doom3ray PRIVATE OpenGL::GL)
+    target_link_libraries(ProceduralRT PRIVATE OpenGL::GL)
 else()
-    target_link_libraries(doom3ray PRIVATE ${OPENGL_gl_LIBRARY})
+    target_link_libraries(ProceduralRT PRIVATE ${OPENGL_gl_LIBRARY})
 endif()
 
-target_compile_options(doom3ray PRIVATE -Wall -Wextra -Wno-unused-parameter)
+target_compile_options(ProceduralRT PRIVATE -Wall -Wextra -Wno-unused-parameter)
+
+if(TARGET glm::glm)
+    target_link_libraries(ProceduralRT PRIVATE glm::glm)
+endif()
