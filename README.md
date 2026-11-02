@@ -1,85 +1,81 @@
 # ProceduralRT
 
-A self-contained OpenGL compute-shader raytraced FPS engine with procedurally generated PBR textures.
+A small raytraced FPS demo written in C++17 and OpenGL. It renders a DOOM 3-style
+room entirely on the GPU with a compute shader — no meshes, no textures on disk,
+no engine of any kind. Just a handful of source files and a lot of procedural
+noise.
 
-Renders a 3D scene entirely via a ray tracing compute shader — no rasterization. Features procedural PBR-style textures generated with Perlin noise, dynamic lighting, a flashlight, and first-person movement with collision.
+The idea is simple: describe the scene as a list of planes and lights, upload
+them to the GPU, and let the shader do the ray tracing. Textures are generated at
+startup, so the repo stays small and self-contained.
 
-## Features
+## What you need
 
-- **Full ray tracing** through a GPU compute shader (GLSL)
-- **Procedural PBR textures** — concrete, metal floor, ceiling tiles, pillar metal, and accent materials generated at startup via Perlin noise
-- **Multiple colored lights** with falloff, plus a player flashlight
-- **Collision detection** — swept sphere vs. axis-aligned bounding box
-- **First-person controls** — WASD, mouse look, jump, flashlight toggle
-- **Single-room level** with pillars and crates
+- A GPU/driver that supports **OpenGL 4.5** (the shaders are `#version 450`)
+- CMake 3.16 or newer and a C++17 compiler
+- SDL2, GLEW, and GLM
 
-## Dependencies
+On Ubuntu/Debian:
 
-- C++17 compiler
-- CMake ≥ 3.16
-- SDL2
-- GLEW
-- OpenGL (4.3+ for compute shaders)
-- GLM
-
-### Ubuntu / Debian
-
-```
+```sh
 sudo apt install build-essential cmake libsdl2-dev libglew-dev libglm-dev
 ```
 
-### Arch Linux
+## Build and run
 
-```
-sudo pacman -S base-devel cmake sdl2 glew glm
-```
-
-### macOS (Homebrew)
-
-```
-brew install cmake sdl2 glew glm
-```
-
-## Build & Run
+The easy way:
 
 ```sh
 ./run.sh
 ```
 
-Or manually:
+Or if you'd rather do it yourself:
 
 ```sh
-mkdir build && cd build
-cmake .. -DCMAKE_BUILD_TYPE=Release
-make -j$(nproc)
-./ProceduralRT
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j"$(nproc)"
+./build/ProceduralRT
 ```
+
+It needs a real display and GPU. there's no headless mode.
 
 ## Controls
 
 | Key | Action |
-|-----|--------|
-| WASD | Move |
+| --- | --- |
+| `WASD` | Move |
 | Mouse | Look around |
-| Space | Jump |
-| F | Toggle flashlight |
-| Escape | Release / capture mouse cursor |
-| Alt+F4 / window close | Quit |
+| `Space` | Jump |
+| `F` | Toggle flashlight |
+| `Esc` | Release/capture the mouse cursor |
 
-## Project Structure
+## A quick tour
 
-```
-src/
-  main.cpp        — Entry point, engine init
-  Engine.h/cpp    — Main loop, event handling, FPS counter
-  Renderer.h/cpp  — Compute shader setup, scene upload, dispatch
-  Scene.h/cpp     — Level geometry (planes, boxes, rooms)
-  Player.h/cpp    — First-person controller, collision
-  PerlinNoise.h/cpp — Perlin noise + procedural texture generation
-CMakeLists.txt
-run.sh
-```
+- `src/main.cpp` — entry point.
+- `src/Engine.cpp` — window, input, and the main loop.
+- `src/Renderer.cpp` — the compute shader (embedded as a string), scene uploads,
+  and the final blit.
+- `src/Scene.cpp` — the room, pillars, crates, and lights.
+- `src/Player.cpp` — movement and collision.
+- `src/PerlinNoise.cpp` — generates the procedural PBR textures.
+
+Want to change the level? Add a few `addPlane` / `addBox` / `addRoom` calls in
+`src/Scene.cpp`. Materials are indices into the texture array, so keep them in
+sync with `Renderer::generateTextures` if you add a new one.
+
+A note on the window title: it says "DOOM 3 Raytraced", which is a leftover from
+the demo's inspiration and has nothing to do with the repo name.
+
+## Roadmap
+
+The longer-term goal is to grow this from a single-room demo into a small 3D
+game engine. Rough list, no dates attached:
+
+- **Level Editor** — a Hammer-inspired editor for building rooms and placing lights
+- **Custom map format** — `.rtmap`, so scenes aren't hardcoded anymore
+- **Lighting improvements** — better falloff, shadows, more light types
+- **Better textures** — richer procedural materials, maybe some authored ones
 
 ## License
 
-MIT
+MIT — see [LICENSE](LICENSE).
