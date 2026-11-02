@@ -9,6 +9,12 @@ The idea is simple: describe the scene as a list of planes and lights, upload
 them to the GPU, and let the shader do the ray tracing. Textures are generated at
 startup, so the repo stays small and self-contained.
 
+## Preview
+
+![ProceduralRT running in the DOOM 3-style room](preview.gif)
+
+![ProceduralRT screenshot](screenshot.png)
+
 ## What you need
 
 - A GPU/driver that supports **OpenGL 4.5** (the shaders are `#version 450`)
