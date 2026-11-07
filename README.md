@@ -10,6 +10,16 @@ The project started as a single-room DOOM 3-style demo. It now has a real map
 document, an in-engine construction editor, HDR lighting/post-processing, a
 procedural material library, and AABB-based player collision.
 
+### Where the name comes from
+
+**ProceduralRT** is a contraction of **procedural** and **RT** (*ray tracing*).
+The original demo generated all of its PBR textures at startup with Perlin noise
+and rendered the scene with a GPU ray-tracing compute shader, so the name
+described both halves of the renderer. Those ideas still define the engine:
+materials are generated procedurally, level geometry is built from simple
+procedural primitives, and every frame is ray-traced rather than rasterized from
+a triangle mesh.
+
 ![The Hammer-inspired level editor](screenshot_editor.png)
 
 ![Playing the default map](screenshot.png)
