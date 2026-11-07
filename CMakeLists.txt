@@ -10,6 +10,8 @@ find_package(GLEW REQUIRED)
 find_package(OpenGL REQUIRED)
 find_package(glm REQUIRED)
 
+set(IMGUI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/external/imgui)
+
 set(SOURCES
     src/main.cpp
     src/Engine.cpp
@@ -17,6 +19,15 @@ set(SOURCES
     src/Scene.cpp
     src/Player.cpp
     src/PerlinNoise.cpp
+    src/TextureGen.cpp
+    src/MapFile.cpp
+    src/Editor.cpp
+    ${IMGUI_DIR}/imgui.cpp
+    ${IMGUI_DIR}/imgui_draw.cpp
+    ${IMGUI_DIR}/imgui_tables.cpp
+    ${IMGUI_DIR}/imgui_widgets.cpp
+    ${IMGUI_DIR}/backends/imgui_impl_sdl2.cpp
+    ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp
 )
 
 set(HEADERS
@@ -25,12 +36,18 @@ set(HEADERS
     src/Scene.h
     src/Player.h
     src/PerlinNoise.h
+    src/TextureGen.h
+    src/Lighting.h
+    src/MapFile.h
+    src/Editor.h
 )
 
 add_executable(ProceduralRT ${SOURCES} ${HEADERS})
 
 target_include_directories(ProceduralRT PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${IMGUI_DIR}
+    ${IMGUI_DIR}/backends
     ${SDL2_INCLUDE_DIRS}
     ${GLEW_INCLUDE_DIRS}
     ${OPENGL_INCLUDE_DIR}

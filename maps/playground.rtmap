@@ -1,0 +1,44 @@
+# ProceduralRT arena - a showcase map for the editor.
+# Run with: ./ProceduralRT maps/playground.rtmap
+rtmap 2
+
+room -12 0 -12 12 8 12
+
+settings ambient 0.08 0.09 0.12 0.22
+settings fog 0.004 0.005 0.008 0.005
+settings exposure 1.00
+settings bloom 0.12 1
+
+# Stair-stepped central platform (material 1 = metal floor).
+brush -3 0 -3 3 0.5 3 1 1 1 1 1 1 6 6 0.6 1
+brush -2 0.5 -2 2 1.0 2 1 1 1 1 1 1 4 4 0.6 1
+brush -1 1.0 -1 1 1.5 1 3 3 3 3 3 3 2 2 0.4 1
+
+# Perimeter pillars (material 3 = brushed metal).
+brush -11 0 -11 -9.5 8 -9.5 3 3 3 3 3 3 2 8 0.35 1
+brush 9.5 0 -11 11 8 -9.5 3 3 3 3 3 3 2 8 0.35 1
+brush -11 0 9.5 -9.5 8 11 3 3 3 3 3 3 2 8 0.35 1
+brush 9.5 0 9.5 11 8 11 3 3 3 3 3 3 2 8 0.35 1
+
+# Crates (wood, painted, rusted, steel).
+brush -8 0 -4 -6 2 -2 7 7 7 7 7 7 2 2 0.5 1
+brush 5 0 6 7 1.5 8 4 4 4 4 4 4 2 1.5 0.4 1
+brush -1 0 7 1 1 9 5 5 5 5 5 5 1 1 0.7 1
+brush 7 0 -1 8.5 2.5 0.5 9 9 9 9 9 9 1.5 2.5 0.4 1
+
+# Ceiling light panels (material 10 = emissive diffuser).
+quad -9 7.95 -4 6 0 0 0 0 5 10 3 2.5 0.35 2 6 12
+quad 3 7.95 -4 6 0 0 0 0 5 10 3 2.5 0.35 2 6 12
+quad -9 7.95 3 6 0 0 0 0 5 10 3 2.5 0.35 2 6 12
+quad 3 7.95 3 6 0 0 0 0 5 10 3 2.5 0.35 2 6 12
+
+# Cool lamps under the panels, plus a warm central spot.
+light point -6 7.2 -1.5 0.75 0.88 1 95 1.5 24 1 1 0
+light point 6 7.2 -1.5 0.75 0.88 1 95 1.5 24 1 1 0
+light point -6 7.2 5.5 0.75 0.88 1 95 1.5 24 1 1 0
+light point 6 7.2 5.5 0.75 0.88 1 95 1.5 24 1 1 0
+light spot 0 7.4 0 0 -1 0 1 0.82 0.55 110 0.6 24 55 24 1 1 0
+light point -10.5 1.0 10.5 1 0.15 0.05 28 0.35 12 1 1 1
+light point 10.5 1.0 -10.5 0.2 0.4 1 28 0.35 12 1 1 0
+
+spawn 0 0.05 -10 0

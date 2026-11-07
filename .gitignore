@@ -1,3 +1,5 @@
 build/
 *.o
 *.o.d
+*.log
+.shot-*.png

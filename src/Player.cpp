@@ -48,12 +48,8 @@ void Player::update(float dt, const Level& level, const uint8_t* keys) {
         moveDir = glm::normalize(moveDir);
     }
 
-    glm::vec3 fwd = glm::vec3(
-        std::sin(m_yaw), 0.0f, std::cos(m_yaw)
-    );
-    glm::vec3 rgt = glm::vec3(
-        std::cos(m_yaw), 0.0f, -std::sin(m_yaw)
-    );
+    glm::vec3 fwd = glm::vec3(std::sin(m_yaw), 0.0f, std::cos(m_yaw));
+    glm::vec3 rgt = glm::vec3(std::cos(m_yaw), 0.0f, -std::sin(m_yaw));
 
     glm::vec3 wishDir = fwd * moveDir.z + rgt * moveDir.x;
     if (glm::length(wishDir) > 0.0f) {
@@ -74,26 +70,32 @@ void Player::update(float dt, const Level& level, const uint8_t* keys) {
         m_vel.y -= m_gravity * dt;
     }
 
-    m_pos += m_vel * dt;
-
-    collideAndSlide(level);
+    // Substep the movement so a fast falling jumper cannot tunnel through a
+    // thin brush.
+    glm::vec3 delta = m_vel * dt;
+    int steps = std::max(1, static_cast<int>(std::ceil(glm::length(delta) /
+                                                       std::max(0.05f, m_radius * 0.5f))));
+    for (int i = 0; i < steps; i++) {
+        m_pos += delta / static_cast<float>(steps);
+        collideAndSlide(level);
+    }
 }
 
 void Player::collideAndSlide(const Level& level) {
-    // Floor collision
-    if (m_pos.y < level.floorY) {
+    // Room shell: the level's outer bounds still define the playable volume.
+    m_onGround = false;
+
+    if (m_pos.y <= level.floorY + 0.001f) {
         m_pos.y = level.floorY;
-        m_vel.y = 0.0f;
+        if (m_vel.y < 0.0f) m_vel.y = 0.0f;
         m_onGround = true;
     }
 
-    // Ceiling collision
     if (m_pos.y + m_height > level.ceilingY) {
         m_pos.y = level.ceilingY - m_height;
         if (m_vel.y > 0.0f) m_vel.y = 0.0f;
     }
 
-    // Wall collision - X bounds
     if (m_pos.x - m_radius < level.boundsMinX) {
         m_pos.x = level.boundsMinX + m_radius;
         if (m_vel.x < 0.0f) m_vel.x = 0.0f;
@@ -102,8 +104,6 @@ void Player::collideAndSlide(const Level& level) {
         m_pos.x = level.boundsMaxX - m_radius;
         if (m_vel.x > 0.0f) m_vel.x = 0.0f;
     }
-
-    // Wall collision - Z bounds
     if (m_pos.z - m_radius < level.boundsMinZ) {
         m_pos.z = level.boundsMinZ + m_radius;
         if (m_vel.z < 0.0f) m_vel.z = 0.0f;
@@ -113,35 +113,112 @@ void Player::collideAndSlide(const Level& level) {
         if (m_vel.z > 0.0f) m_vel.z = 0.0f;
     }
 
-    // Solid objects collision (pillars, crates)
-    for (const auto& surf : level.surfaces) {
-        if (surf.materialId != 3 && surf.materialId != 4) continue;
+    // Solid brushes are resolved as expanded AABBs against the player's
+    // capsule-ish AABB. The minimum penetration axis is pushed out; four
+    // passes let corners settle without jitter.
+    const float stepHeight = 0.55f;
+    const float skin = 0.001f;
 
-        glm::vec3 n = surf.normal;
-        float e1l = glm::length(surf.edge1);
-        float e2l = glm::length(surf.edge2);
-        if (e1l < 0.001f || e2l < 0.001f) continue;
-        glm::vec3 e1n = surf.edge1 / e1l;
-        glm::vec3 e2n = surf.edge2 / e2l;
+    for (int pass = 0; pass < 4; pass++) {
+        bool moved = false;
 
-        glm::vec3 toPlayer = m_pos - surf.position;
-        float dist = glm::dot(toPlayer, n);
+        for (const SolidBox& box : level.solids) {
+            // Ground probe / step-up: if the top of the brush is at or just
+            // above the feet and we overlap horizontally, stand on it.
+            bool horizontalOverlap =
+                m_pos.x + m_radius > box.min.x && m_pos.x - m_radius < box.max.x &&
+                m_pos.z + m_radius > box.min.z && m_pos.z - m_radius < box.max.z;
+            if (!horizontalOverlap) continue;
 
-        if (dist < -m_radius || dist > m_radius + 0.3f) continue;
-
-        glm::vec3 proj = toPlayer - n * dist;
-        float u = glm::dot(proj, e1n);
-        float v = glm::dot(proj, e2n);
-
-        float margin = m_radius + 0.05f;
-        if (u >= -margin && u <= e1l + margin &&
-            v >= -margin && v <= e2l + margin) {
-            if (dist < m_radius) {
-                m_pos += n * (m_radius - dist);
-                float velAlong = glm::dot(m_vel, n);
-                if (velAlong < 0.0f) {
-                    m_vel -= n * velAlong;
+            const float brushTop = box.max.y;
+            if (m_vel.y <= 0.0f) {
+                // Resting on this brush (within a small skin tolerance).
+                if (m_pos.y >= brushTop - 0.08f &&
+                    m_pos.y <= brushTop + 0.08f) {
+                    m_pos.y = brushTop;
+                    m_vel.y = 0.0f;
+                    m_onGround = true;
+                    continue;
                 }
+                // Step up onto low ledges instead of being blocked by them.
+                if (m_pos.y < brushTop && m_pos.y >= brushTop - stepHeight) {
+                    m_pos.y = brushTop;
+                    m_vel.y = 0.0f;
+                    m_onGround = true;
+                    moved = true;
+                    continue;
+                }
+            }
+
+            // Expanded player AABB vs brush AABB.
+            const glm::vec3 pmin = m_pos + glm::vec3(-m_radius, 0.0f, -m_radius);
+            const glm::vec3 pmax = m_pos + glm::vec3(m_radius, m_height, m_radius);
+            if (pmax.x <= box.min.x + skin || pmin.x >= box.max.x - skin ||
+                pmax.y <= box.min.y + skin || pmin.y >= box.max.y - skin ||
+                pmax.z <= box.min.z + skin || pmin.z >= box.max.z - skin) {
+                continue;
+            }
+
+            const float penPosX = pmax.x - box.min.x;
+            const float penNegX = box.max.x - pmin.x;
+            const float penPosY = pmax.y - box.min.y;
+            const float penNegY = box.max.y - pmin.y;
+            const float penPosZ = pmax.z - box.min.z;
+            const float penNegZ = box.max.z - pmin.z;
+
+            float best = penPosX;
+            int axis = 0;   // 0 +X, 1 -X, 2 +Y, 3 -Y, 4 +Z, 5 -Z
+            if (penNegX < best) { best = penNegX; axis = 1; }
+            if (penPosY < best) { best = penPosY; axis = 2; }
+            if (penNegY < best) { best = penNegY; axis = 3; }
+            if (penPosZ < best) { best = penPosZ; axis = 4; }
+            if (penNegZ < best) { best = penNegZ; axis = 5; }
+
+            switch (axis) {
+                case 0:
+                    m_pos.x -= best + skin;
+                    if (m_vel.x > 0.0f) m_vel.x = 0.0f;
+                    break;
+                case 1:
+                    m_pos.x += best + skin;
+                    if (m_vel.x < 0.0f) m_vel.x = 0.0f;
+                    break;
+                case 2:
+                    m_pos.y -= best + skin;
+                    if (m_vel.y > 0.0f) m_vel.y = 0.0f;
+                    break;
+                case 3:
+                    m_pos.y += best + skin;
+                    if (m_vel.y < 0.0f) m_vel.y = 0.0f;
+                    m_onGround = true;
+                    break;
+                case 4:
+                    m_pos.z -= best + skin;
+                    if (m_vel.z > 0.0f) m_vel.z = 0.0f;
+                    break;
+                default:
+                    m_pos.z += best + skin;
+                    if (m_vel.z < 0.0f) m_vel.z = 0.0f;
+                    break;
+            }
+            moved = true;
+        }
+
+        if (!moved) break;
+    }
+
+    // If we are resting exactly on a brush top, keep the grounded flag stable
+    // from frame to frame even when gravity is not applied.
+    if (!m_onGround) {
+        for (const SolidBox& box : level.solids) {
+            bool horizontalOverlap =
+                m_pos.x + m_radius > box.min.x && m_pos.x - m_radius < box.max.x &&
+                m_pos.z + m_radius > box.min.z && m_pos.z - m_radius < box.max.z;
+            if (horizontalOverlap &&
+                std::abs(m_pos.y - box.max.y) < 0.06f && m_vel.y <= 0.0f) {
+                m_pos.y = box.max.y;
+                m_onGround = true;
+                break;
             }
         }
     }

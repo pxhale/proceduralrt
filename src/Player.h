@@ -12,6 +12,8 @@ public:
     void addMouseMotion(float dx, float dy);
 
     glm::vec3 position() const { return m_pos; }
+    glm::vec3 velocity() const { return m_vel; }
+    bool onGround() const { return m_onGround; }
     glm::vec3 eyePosition() const { return m_pos + glm::vec3(0, m_eyeHeight, 0); }
     float yaw() const { return m_yaw; }
     float pitch() const { return m_pitch; }
