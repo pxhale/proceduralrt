@@ -440,8 +440,6 @@ void Engine::renderFrame() {
 
     if (m_mode == Mode::Edit) {
         m_editor.drawUI(w, h, m_editorMouseLook);
-        m_editor.drawOverlay(camPos, camFwd, camRight, camUp, fovTan, aspect,
-                             m_renderer.depthTexture(), w, h);
     } else {
         drawHud();
     }

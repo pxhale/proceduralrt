@@ -50,13 +50,6 @@ public:
     // ImGui::Render(). `screenW/H` are framebuffer pixels.
     void drawUI(int screenW, int screenH, bool mouseLook);
 
-    // Draws the 3D construction overlay. Call after the scene render and
-    // before ImGui_ImplOpenGL3_RenderDrawData(). `depthTex` may be 0.
-    void drawOverlay(const glm::vec3& camPos, const glm::vec3& camFwd,
-                     const glm::vec3& camRight, const glm::vec3& camUp,
-                     float fovTan, float aspect, GLuint depthTex,
-                     int screenW, int screenH);
-
     bool over3D() const { return m_over3D; }
     bool consumeMapDirty();
     bool consumePlayRequest();
@@ -83,11 +76,6 @@ private:
         MapData map;
         std::vector<int> brushes;
         int light = -1;
-    };
-
-    struct LineVertex {
-        glm::vec3 pos;
-        glm::vec4 color;
     };
 
     enum class Tool { Select, CreateBrush, CreateLight };
@@ -175,16 +163,6 @@ private:
     static const char* materialName(int mat);
     void buildMaterialPreviews();
     void updatePreviewTexture(int mat);
-    void appendLines(std::vector<LineVertex>& out);
-    void drawLineBatch(const std::vector<LineVertex>& lines,
-                       const glm::mat4& viewProj, const glm::vec3& camPos,
-                       GLuint depthTex, int screenW, int screenH);
-    void addLine(std::vector<LineVertex>& out, const glm::vec3& a,
-                 const glm::vec3& b, const glm::vec4& color);
-    void addBoxLines(std::vector<LineVertex>& out, const glm::vec3& mn,
-                     const glm::vec3& mx, const glm::vec4& color);
-    void addCrossLines(std::vector<LineVertex>& out, const glm::vec3& p,
-                       float size, const glm::vec4& color);
     bool rayBrush(const glm::vec3& ro, const glm::vec3& rd, const Brush& b,
                   float* t) const;
     bool rayRoom(const glm::vec3& ro, const glm::vec3& rd, float* t) const;
@@ -251,13 +229,4 @@ private:
 
     // GL preview textures for the material palette.
     std::array<GLuint, kNumMaterials> m_materialPreviews{};
-    GLuint m_lineProgram = 0;
-    GLuint m_lineVao = 0;
-    GLuint m_lineVbo = 0;
-    GLint m_lineViewProj = -1;
-    GLint m_lineCamPos = -1;
-    GLint m_lineDepth = -1;
-    GLint m_lineResolution = -1;
-    GLint m_lineUseDepth = -1;
-    std::vector<LineVertex> m_lineScratch;
 };

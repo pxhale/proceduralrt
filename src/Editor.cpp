@@ -7,15 +7,11 @@
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
-#include <cstddef>
 #include <cstring>
 #include <filesystem>
 #include <functional>
 #include <system_error>
 #include <vector>
-
-#include <glm/gtc/constants.hpp>
-#include <glm/gtc/matrix_transform.hpp>
 
 namespace {
 
@@ -55,56 +51,6 @@ const glm::vec4 kRoomLine(0.52f, 0.58f, 0.72f, 0.65f);
 const glm::vec4 kSelection(1.0f, 0.78f, 0.12f, 1.0f);
 const glm::vec4 kSelectionSoft(1.0f, 0.78f, 0.12f, 0.20f);
 const glm::vec4 kSpawnColor(0.25f, 1.0f, 0.40f, 1.0f);
-
-const char* g_lineVs = R"glsl(
-#version 450 core
-layout(location = 0) in vec3 aPos;
-layout(location = 1) in vec4 aColor;
-uniform mat4 uViewProj;
-uniform vec3 uCamPos;
-out vec4 vColor;
-out float vDist;
-void main() {
-    gl_Position = uViewProj * vec4(aPos, 1.0);
-    vColor = aColor;
-    vDist = length(aPos - uCamPos);
-}
-)glsl";
-
-const char* g_lineFs = R"glsl(
-#version 450 core
-in vec4 vColor;
-in float vDist;
-out vec4 fragColor;
-uniform sampler2D uDepth;
-uniform vec2 uResolution;
-uniform bool uUseDepth;
-void main() {
-    if (uUseDepth) {
-        ivec2 p = ivec2(gl_FragCoord.xy);
-        float d = texelFetch(uDepth, p, 0).r;
-        if (vDist > d + 0.06) discard;
-    }
-    fragColor = vColor;
-}
-)glsl";
-
-GLuint compileEditorShader(GLenum type, const char* src) {
-    GLuint shader = glCreateShader(type);
-    glShaderSource(shader, 1, &src, nullptr);
-    glCompileShader(shader);
-    GLint compiled = 0;
-    glGetShaderiv(shader, GL_COMPILE_STATUS, &compiled);
-    if (!compiled) {
-        char log[1024];
-        GLsizei len;
-        glGetShaderInfoLog(shader, sizeof(log), &len, log);
-        fprintf(stderr, "Editor shader compile error: %.*s\n", len, log);
-        glDeleteShader(shader);
-        return 0;
-    }
-    return shader;
-}
 
 void ensureParentDirs(const std::string& path) {
     std::filesystem::path p(path);
@@ -160,46 +106,6 @@ Editor::~Editor() {
 }
 
 bool Editor::init() {
-    GLuint vs = compileEditorShader(GL_VERTEX_SHADER, g_lineVs);
-    GLuint fs = compileEditorShader(GL_FRAGMENT_SHADER, g_lineFs);
-    if (!vs || !fs) return false;
-
-    m_lineProgram = glCreateProgram();
-    glAttachShader(m_lineProgram, vs);
-    glAttachShader(m_lineProgram, fs);
-    glLinkProgram(m_lineProgram);
-    glDeleteShader(vs);
-    glDeleteShader(fs);
-
-    GLint linked = 0;
-    glGetProgramiv(m_lineProgram, GL_LINK_STATUS, &linked);
-    if (!linked) {
-        char log[1024];
-        GLsizei len;
-        glGetProgramInfoLog(m_lineProgram, sizeof(log), &len, log);
-        fprintf(stderr, "Editor line program link error: %.*s\n", len, log);
-        return false;
-    }
-
-    m_lineViewProj = glGetUniformLocation(m_lineProgram, "uViewProj");
-    m_lineCamPos = glGetUniformLocation(m_lineProgram, "uCamPos");
-    m_lineDepth = glGetUniformLocation(m_lineProgram, "uDepth");
-    m_lineResolution = glGetUniformLocation(m_lineProgram, "uResolution");
-    m_lineUseDepth = glGetUniformLocation(m_lineProgram, "uUseDepth");
-
-    glGenVertexArrays(1, &m_lineVao);
-    glGenBuffers(1, &m_lineVbo);
-    glBindVertexArray(m_lineVao);
-    glBindBuffer(GL_ARRAY_BUFFER, m_lineVbo);
-    glBufferData(GL_ARRAY_BUFFER, 16384 * sizeof(LineVertex), nullptr, GL_DYNAMIC_DRAW);
-    glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(LineVertex),
-                          reinterpret_cast<void*>(offsetof(LineVertex, pos)));
-    glEnableVertexAttribArray(1);
-    glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(LineVertex),
-                          reinterpret_cast<void*>(offsetof(LineVertex, color)));
-    glBindVertexArray(0);
-
     buildMaterialPreviews();
     m_initialized = true;
     return true;
@@ -210,10 +116,6 @@ void Editor::shutdown() {
         if (tex) glDeleteTextures(1, &tex);
     }
     m_materialPreviews.fill(0);
-    if (m_lineProgram) glDeleteProgram(m_lineProgram);
-    if (m_lineVao) glDeleteVertexArrays(1, &m_lineVao);
-    if (m_lineVbo) glDeleteBuffers(1, &m_lineVbo);
-    m_lineProgram = m_lineVao = m_lineVbo = 0;
     m_initialized = false;
 }
 
@@ -2216,149 +2118,4 @@ void Editor::drawUI(int screenW, int screenH, bool mouseLook) {
     drawStatusBar(bottom, static_cast<float>(screenW));
     drawModals();
     handle3DInput();
-}
-
-// ---------------------------------------------------------------------------
-// 3D overlay
-// ---------------------------------------------------------------------------
-
-void Editor::addLine(std::vector<LineVertex>& out, const glm::vec3& a,
-                     const glm::vec3& b, const glm::vec4& color) {
-    out.push_back({a, color});
-    out.push_back({b, color});
-}
-
-void Editor::addBoxLines(std::vector<LineVertex>& out, const glm::vec3& mn,
-                         const glm::vec3& mx, const glm::vec4& color) {
-    glm::vec3 p[8] = {
-        {mn.x, mn.y, mn.z}, {mx.x, mn.y, mn.z}, {mn.x, mx.y, mn.z}, {mx.x, mx.y, mn.z},
-        {mn.x, mn.y, mx.z}, {mx.x, mn.y, mx.z}, {mn.x, mx.y, mx.z}, {mx.x, mx.y, mx.z},
-    };
-    static const int edges[12][2] = {
-        {0, 1}, {2, 3}, {4, 5}, {6, 7},
-        {0, 2}, {1, 3}, {4, 6}, {5, 7},
-        {0, 4}, {1, 5}, {2, 6}, {3, 7},
-    };
-    for (const auto& e : edges) addLine(out, p[e[0]], p[e[1]], color);
-}
-
-void Editor::addCrossLines(std::vector<LineVertex>& out, const glm::vec3& p,
-                           float size, const glm::vec4& color) {
-    addLine(out, p - glm::vec3(size, 0, 0), p + glm::vec3(size, 0, 0), color);
-    addLine(out, p - glm::vec3(0, size, 0), p + glm::vec3(0, size, 0), color);
-    addLine(out, p - glm::vec3(0, 0, size), p + glm::vec3(0, 0, size), color);
-}
-
-void Editor::appendLines(std::vector<LineVertex>& out) {
-    out.clear();
-
-    if (m_showGrid) {
-        float y = m_map.roomMin.y + 0.006f;
-        for (float x = std::floor(m_map.roomMin.x); x <= m_map.roomMax.x; x += 1.0f) {
-            bool major = std::abs(std::fmod(x, 5.0f)) < 0.01f;
-            addLine(out, glm::vec3(x, y, m_map.roomMin.z),
-                    glm::vec3(x, y, m_map.roomMax.z),
-                    major ? kGridMajor : kGridMinor);
-        }
-        for (float z = std::floor(m_map.roomMin.z); z <= m_map.roomMax.z; z += 1.0f) {
-            bool major = std::abs(std::fmod(z, 5.0f)) < 0.01f;
-            addLine(out, glm::vec3(m_map.roomMin.x, y, z),
-                    glm::vec3(m_map.roomMax.x, y, z),
-                    major ? kGridMajor : kGridMinor);
-        }
-    }
-
-    addBoxLines(out, m_map.roomMin, m_map.roomMax, kRoomLine);
-
-    for (int i = 0; i < static_cast<int>(m_map.brushes.size()); i++) {
-        bool selected = std::find(m_selectedBrushes.begin(), m_selectedBrushes.end(), i)
-                        != m_selectedBrushes.end();
-        if (!selected && !m_showBrushBounds) continue;
-        const Brush& b = m_map.brushes[i];
-        glm::vec4 c = selected ? kSelection
-                               : glm::vec4(glm::vec3(materialColor(b.faceMaterials[0])), 0.35f);
-        addBoxLines(out, b.min, b.max, c);
-    }
-
-    if (m_showLights) {
-        for (int i = 0; i < static_cast<int>(m_map.lights.size()); i++) {
-            const LightDef& l = m_map.lights[i];
-            glm::vec4 c(l.color.r, l.color.g, l.color.b, 1.0f);
-            float s = (m_selectedLight == i) ? 0.45f : 0.28f;
-            addCrossLines(out, l.position, s, c);
-            if (l.type == LightType::Spot) {
-                glm::vec3 dir = glm::normalize(l.direction);
-                glm::vec3 up = std::abs(dir.y) < 0.9f ? glm::vec3(0, 1, 0) : glm::vec3(1, 0, 0);
-                glm::vec3 right = glm::normalize(glm::cross(dir, up));
-                glm::vec3 realUp = glm::cross(right, dir);
-                float tanOuter = std::tan(glm::radians(l.outerConeDeg));
-                for (int k = 0; k < 4; k++) {
-                    float ang = k * glm::pi<float>() * 0.5f;
-                    glm::vec3 d = glm::normalize(dir + (right * std::cos(ang) +
-                                                       realUp * std::sin(ang)) * tanOuter);
-                    addLine(out, l.position, l.position + d * 2.0f, c);
-                }
-            } else if (l.type == LightType::Sun) {
-                glm::vec3 dir = glm::normalize(l.direction);
-                addLine(out, l.position, l.position + dir * 1.5f, c);
-            }
-        }
-    }
-
-    if (glm::length(m_camera.pos - (m_map.playerSpawn + glm::vec3(0, 1.0f, 0))) > 2.2f) {
-        glm::vec4 c = kSpawnColor;
-        addBoxLines(out, m_map.playerSpawn - glm::vec3(0.25f, 0.0f, 0.25f),
-                    m_map.playerSpawn + glm::vec3(0.25f, 1.7f, 0.25f), c);
-        float yaw = glm::radians(m_map.playerYaw);
-        glm::vec3 fwd(std::sin(yaw), 0.0f, std::cos(yaw));
-        addLine(out, m_map.playerSpawn + glm::vec3(0, 0.8f, 0),
-                m_map.playerSpawn + glm::vec3(0, 0.8f, 0) + fwd * 1.2f, c);
-    }
-}
-
-void Editor::drawLineBatch(const std::vector<LineVertex>& lines,
-                           const glm::mat4& viewProj, const glm::vec3& camPos,
-                           GLuint depthTex, int screenW, int screenH) {
-    if (lines.empty()) return;
-
-    glUseProgram(m_lineProgram);
-    glUniformMatrix4fv(m_lineViewProj, 1, GL_FALSE, &viewProj[0][0]);
-    glUniform3fv(m_lineCamPos, 1, &camPos[0]);
-    glUniform2f(m_lineResolution, static_cast<float>(screenW), static_cast<float>(screenH));
-    glUniform1i(m_lineUseDepth, depthTex ? 1 : 0);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, depthTex);
-    glUniform1i(m_lineDepth, 0);
-
-    glBindVertexArray(m_lineVao);
-    glBindBuffer(GL_ARRAY_BUFFER, m_lineVbo);
-    glBufferData(GL_ARRAY_BUFFER,
-                 static_cast<GLsizeiptr>(lines.size() * sizeof(LineVertex)),
-                 lines.data(), GL_DYNAMIC_DRAW);
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glDisable(GL_DEPTH_TEST);
-    glDisable(GL_CULL_FACE);
-    glLineWidth(1.0f);
-    glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(lines.size()));
-    glDisable(GL_BLEND);
-    glBindVertexArray(0);
-    glUseProgram(0);
-}
-
-void Editor::drawOverlay(const glm::vec3& camPos, const glm::vec3& camFwd,
-                         const glm::vec3& camRight, const glm::vec3& camUp,
-                         float fovTan, float aspect, GLuint depthTex,
-                         int screenW, int screenH) {
-    if (!m_active || !m_initialized) return;
-    (void)camRight;
-
-    appendLines(m_lineScratch);
-    if (m_lineScratch.empty()) return;
-
-    float fovY = 2.0f * std::atan(fovTan);
-    glm::mat4 proj = glm::perspective(fovY, aspect, 0.05f, 1000.0f);
-    glm::mat4 view = glm::lookAt(camPos, camPos + camFwd, camUp);
-    glm::mat4 viewProj = proj * view;
-    drawLineBatch(m_lineScratch, viewProj, camPos, depthTex, screenW, screenH);
 }
